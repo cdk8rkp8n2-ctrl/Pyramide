@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pyramide Chaos</title>
+
+<link rel="manifest" href="manifest.json">
+
+<style>
+body {
+  margin:0;
+  font-family: Arial, sans-serif;
+  background: linear-gradient(180deg,#0a0a0a,#1a0000);
+  color:white;
+  text-align:center;
+}
+h1 { margin-top:20px; }
+
+button {
+  padding:12px 20px;
+  margin:8px;
+  border:none;
+  border-radius:10px;
+  font-size:16px;
+  background:#b30000;
+  color:white;
+}
+
+input {
+  padding:8px;
+  margin:5px;
+  border-radius:6px;
+  border:none;
+}
+
+.card {
+  display:inline-block;
+  padding:18px;
+  margin:6px;
+  border-radius:12px;
+  background:#222;
+  font-size:20px;
+}
+
+.revealed {
+  background:white;
+  color:black;
+}
+
+#pyramid { margin-top:20px; }
+.hidden { display:none; }
+</style>
+</head>
+<body>
+
+<h1>🔥 PYRAMIDE CHAOS 🔥</h1>
+
+<div id="setup">
+  <div id="nameInputs"></div>
+  <button onclick="addPlayer()">Ajouter joueur</button><br>
+  <button onclick="startGame()">Lancer l'apocalypse</button>
+</div>
+
+<div id="distribution" class="hidden"></div>
+
+<div id="game" class="hidden">
+  <h2 id="message"></h2>
+  <div id="pyramid"></div>
+  <button onclick="accuse()">Accuser quelqu’un</button>
+</div>
+
+<div id="end" class="hidden"></div>
+
+<audio id="flipSound" src="https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg"></audio>
+<audio id="evilSound" src="https://actions.google.com/sounds/v1/horror/evil_laugh.ogg"></audio>
+
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js');
+}
+
+let players=[], hands={}, drinks={}, lies={};
+let deck=[], pyramid=[];
+
+function addPlayer(){
+  if(players.length>=8) return;
+  const input=document.createElement("input");
+  input.placeholder="Prénom";
+  document.getElementById("nameInputs").appendChild(input);
+}
+
+function createDeck(){
+  const values=["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+  deck=[];
+  for(let v of values){for(let i=0;i<4;i++) deck.push(v);}
+  deck.sort(()=>Math.random()-0.5);
+}
+
+function startGame(){
+  players=[];
+  document.querySelectorAll("#nameInputs input").forEach(i=>{
+    if(i.value.trim()) players.push(i.value.trim());
+  });
+  if(players.length<2) return alert("Minimum 2 joueurs");
+  createDeck();
+  players.forEach(p=>{
+    hands[p]=deck.splice(0,5);
+    drinks[p]=0;
+    lies[p]=0;
+  });
+  pyramid=deck.splice(0,10);
+  document.getElementById("setup").classList.add("hidden");
+  distribute(0);
+}
+
+function distribute(i){
+  if(i>=players.length){
+    document.getElementById("distribution").classList.add("hidden");
+    startPyramid();
+    return;
+  }
+  let div=document.getElementById("distribution");
+  div.classList.remove("hidden");
+  div.innerHTML="<h2>Passe le téléphone à "+players[i]+"</h2>";
+  setTimeout(()=>{
+    div.innerHTML="<h3>Mémorise :</h3><h1>"+hands[players[i]].join(" ")+"</h1>";
+    setTimeout(()=>distribute(i+1),4000);
+  },1500);
+}
+
+function startPyramid(){
+  document.getElementById("game").classList.remove("hidden");
+  renderPyramid();
+}
+
+function renderPyramid(){
+  const container=document.getElementById("pyramid");
+  container.innerHTML="";
+  pyramid.forEach((c,i)=>{
+    let card=document.createElement("div");
+    card.className="card";
+    card.innerText="?";
+    card.onclick=()=>reveal(card,i);
+    container.appendChild(card);
+  });
+}
+
+function reveal(el,i){
+  if(el.classList.contains("revealed")) return;
+  el.classList.add("revealed");
+  el.innerText=pyramid[i];
+  document.getElementById("flipSound").play();
+  if(navigator.vibrate) navigator.vibrate(100);
+
+  let value=pyramid[i];
+  askClaims(value);
+  randomEvent();
+}
+
+function askClaims(value){
+  let claimers=[];
+  players.forEach(p=>{
+    if(confirm(p+" a-t-il un "+value+" ? OK = Oui / Annuler = Non")){
+      claimers.push(p);
+    }
+  });
+
+  claimers.forEach(p=>{
+    if(hands[p].includes(value)){
+      drinks[randomPlayer()]+=1;
+    }else{
+      lies[p]+=1;
+      drinks[p]+=3;
+    }
+  });
+}
+
+function accuse(){
+  let suspect=randomPlayer();
+  document.getElementById("evilSound").play();
+  if(navigator.vibrate) navigator.vibrate([200,100,200]);
+  drinks[suspect]+=2;
+  alert("⚠️ "+suspect+" est accusé ! +2 gorgées");
+}
+
+function randomEvent(){
+  if(Math.random()<0.2){
+    let p=randomPlayer();
+    drinks[p]+=2;
+    alert("💣 CHAOS : "+p+" boit 2");
+  }
+}
+
+function randomPlayer(){
+  return players[Math.floor(Math.random()*players.length)];
+}
+
+function endGame(){
+  document.getElementById("game").classList.add("hidden");
+  let ranking=players.sort((a,b)=>drinks[b]-drinks[a]);
+  let html="<h2>Classement final</h2>";
+  ranking.forEach(p=>{
+    html+="<p>"+p+" - "+drinks[p]+" gorgées | Mensonges : "+lies[p]+"</p>";
+  });
+  document.getElementById("end").innerHTML=html;
+  document.getElementById("end").classList.remove("hidden");
+}
+</script>
+</body>
+</html>
